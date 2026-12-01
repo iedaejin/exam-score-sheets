@@ -16,10 +16,11 @@
     pr.push(`<w:sz w:val="${Math.round(size * 2)}"/><w:szCs w:val="${Math.round(size * 2)}"/>`);
     return `<w:r><w:rPr>${pr.join("")}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
   }
-  function para(runs, { align = null, before = 0, after = 0, keepNext = false } = {}) {
+  function para(runs, { align = null, before = 0, after = 0, keepNext = false, lineCm = 0 } = {}) {
     const pr = [];
     if (keepNext) pr.push("<w:keepNext/>");
-    pr.push(`<w:spacing w:before="${Math.round(before * 20)}" w:after="${Math.round(after * 20)}"/>`);
+    const line = lineCm ? ` w:line="${Math.round(lineCm * CM)}" w:lineRule="exact"` : "";
+    pr.push(`<w:spacing w:before="${Math.round(before * 20)}" w:after="${Math.round(after * 20)}"${line}/>`);
     if (align) pr.push(`<w:jc w:val="${align}"/>`);
     return `<w:p><w:pPr>${pr.join("")}</w:pPr>${[].concat(runs).join("")}</w:p>`;
   }
@@ -30,10 +31,10 @@
     pr.push(`<w:vAlign w:val="${valign}"/>`);
     return `<w:tc><w:tcPr>${pr.join("")}</w:tcPr>${[].concat(paras).join("") || para([])}</w:tc>`;
   }
-  function row(cells, { heightCm = null, header = false, cantSplit = false } = {}) {
+  function row(cells, { heightCm = null, header = false, cantSplit = false, exact = false } = {}) {
     const pr = [];
     if (cantSplit) pr.push(`<w:cantSplit/>`);
-    if (heightCm) pr.push(`<w:trHeight w:val="${Math.round(heightCm * CM)}"/>`);
+    if (heightCm) pr.push(`<w:trHeight w:val="${Math.round(heightCm * CM)}"${exact ? ` w:hRule="exact"` : ""}/>`);
     if (header) pr.push(`<w:tblHeader/>`);
     return `<w:tr>${pr.length ? `<w:trPr>${pr.join("")}</w:trPr>` : ""}${cells.join("")}</w:tr>`;
   }
@@ -85,29 +86,46 @@
   const LOGO_W = 3.4, EMU = 360000;
   function logoRun() {
     const L = SS.logo;
-    if (!L) return "";
-    const cx = Math.round(LOGO_W * EMU), cy = Math.round(LOGO_W * EMU * L.h / L.w);
+    return L ? pictureRun("rId3", 1, "logo.png", L.alt, LOGO_W, LOGO_W * L.h / L.w) : "";
+  }
+  /** Inline picture of w x h cm (rel: its relationship id in document.xml.rels). */
+  function pictureRun(rel, id, file, alt, w, h) {
+    const cx = Math.round(w * EMU), cy = Math.round(h * EMU);
     return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
-      `<wp:docPr id="1" name="Logo" descr="${esc(L.alt)}"/>` +
+      `<wp:docPr id="${id}" name="${file}" descr="${esc(alt)}"/>` +
       `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
-      `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
-      `<pic:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="${file}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="${rel}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
       `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
       `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
-  // Student ID grid: a box per digit to write it, then one bubble column (0-9) per digit.
+  // Student ID grid (SS.pdf.idGeom, the same as in the PDF): black corner squares for the scan reader,
+  // a box per digit to write it, then one bubble column (0-9) per digit. Exact row heights keep the geometry.
   const ID_W = 4.3;
   function idGrid(n) {
-    const LW = 0.4, DW = Math.min(0.45, (ID_W - LW) / n);
+    const g = SS.pdf.idGeom(n), MS = g.MS / 10, DW = g.DW / 10;
     const box = `<w:tcBorders>${edges(["top", "left", "bottom", "right"], "single")}</w:tcBorders>`;
     const digits = (f) => Array.from({ length: n }, f);
-    const rows = [row([cell(LW, para([])), ...digits(() => cell(DW, para([]), { borders: box }))], { heightCm: 0.55 })];
+    const empty = (w, o) => cell(w, para([], { lineCm: 0.1 }), o);
+    const markRow = () => row([empty(MS, { fill: "000000" }), ...digits(() => empty(DW)), empty(MS, { fill: "000000" })], { heightCm: MS, exact: true });
+    const rows = [markRow(), row([empty(MS), ...digits(() => empty(DW, { borders: box })), empty(MS)], { heightCm: g.BOX / 10, exact: true })];
     for (let d = 0; d < 10; d++) {
-      rows.push(row([cell(LW, para(run(String(d), { size: 7.5, color: GREY }), { align: "center" })),
-        ...digits(() => cell(DW, para(run("○", { size: 12 }), { align: "center" })))], { heightCm: 0.42 }));
+      rows.push(row([cell(MS, para(run(String(d), { size: 7.5, color: GREY }), { align: "center", lineCm: g.RH / 10 })),
+        ...digits(() => cell(DW, para(run("○", { size: 12 }), { align: "center", lineCm: g.RH / 10 }))), empty(MS)],
+      { heightCm: g.RH / 10, exact: true }));
     }
-    return table([LW, ...digits(() => DW)], rows, { borders: false, mar: 0 });
+    rows.push(markRow());
+    return table([MS, ...digits(() => DW), MS], rows, { borders: false, mar: 0 });
+  }
+
+  const QR_CM = 1.6;
+  /** The QR code as a GIF (base64), 2 modules of white margin. */
+  function qrGif(text) {
+    const q = SS.qrcode()(0, "M");
+    q.addData(text, "Byte");
+    q.make();
+    return q.createDataURL(8, 16).split(",")[1];
   }
 
   function body(st, letter, code, idDigits = 8) {
@@ -115,19 +133,32 @@
     // Header block: logo, title, version box
     const bits = st.infoBits(true);
     const logo = cell(4.0, para(logoRun()));
-    const left = cell(9.2, [
+    const left = cell(8.2, [
       para(run(st.course, { size: 11, bold: true, color: NAVY })),
       para(run(`${st.exam} — Score sheet`, { size: 11, bold: true })),
-      para(run(bits.join("   ·   "), { size: 8.5, color: "595959" })),
+      para(run(bits.join("  ·  "), { size: 8.5, color: "595959" })),
     ]);
-    const box = ["top", "left", "bottom", "right"].map((e) => `<w:${e} w:val="single" w:sz="12" w:space="0" w:color="${NAVY}"/>`).join("");
+    const edge = (list) => `<w:tcBorders>${list.map((e) => `<w:${e} w:val="single" w:sz="12" w:space="0" w:color="${NAVY}"/>`).join("")}</w:tcBorders>`;
     const vparas = [
       para(run("VERSION", { size: 8, bold: true, color: NAVY }), { align: "center" }),
       para(run(letter, { size: letter.length <= 3 ? 26 : 18, bold: true, color: NAVY }), { align: "center" }),
     ];
     if (code) vparas.push(para(run(`Code ${code}`, { size: 9, bold: true, color: NAVY }), { align: "center" }));
-    const right = cell(3.8, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
-    out.push(table([4.0, 9.2, 3.8], [row([logo, left, right])], { borders: false }));
+    // Version box: QR code (for the scan reader) on the left, version and code on the right
+    const qr = cell(2.0, para(pictureRun("rId4", 2, "qr.gif", "QR code for the scan reader", QR_CM, QR_CM), { align: "center" }),
+      { fill: SOFT, borders: edge(["top", "left", "bottom"]) });
+    const right = cell(2.8, vparas, { fill: SOFT, borders: edge(["top", "bottom", "right"]) });
+    out.push(table([4.0, 8.2, 2.0, 2.8], [row([logo, left, qr, right])], { borders: false }));
+    out.push(para([], { after: 4 }));
+
+    // Exam form: label + value on a line (blank values are written by hand)
+    const line = `<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="808080"/></w:tcBorders>`;
+    for (const { w, pairs } of st.formRows()) {
+      out.push(table(w, [row(pairs.flatMap(([lab, val], i) => [
+        cell(w[2 * i], para(run(lab, { size: 9, bold: true, color: NAVY })), { valign: "bottom" }),
+        cell(w[2 * i + 1], para(run(val, { size: 9 })), { valign: "bottom", borders: line }),
+      ]), { heightCm: 0.6 })], { borders: false }));
+    }
     out.push(para([], { after: 4 }));
 
     // Section summary
@@ -189,11 +220,11 @@
   }
 
   const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
   const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
   const DOC_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/></Relationships>`;
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/qr.gif"/></Relationships>`;
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`;
   const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`;
@@ -216,6 +247,7 @@
     zip.file("word/styles.xml", STYLES);
     zip.file("word/footer1.xml", footer);
     if (SS.logo) zip.file("word/media/logo.png", SS.logo.png, { base64: true });
+    zip.file("word/media/qr.gif", qrGif(SS.pdf.sheetPayload(letter, code, idDigits)), { base64: true });
     const data = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return { name: `score-sheet-${st.safeExam}-${safeName(letter, "v")}.docx`, data };
   }

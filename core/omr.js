@@ -3,7 +3,8 @@
  * Images are greyscale {data: Uint8Array, w, h} (0 = black, 255 = white).
  * Two kinds of page are recognised:
  *   - scan sheets from SS.pdf.scanSheetsPdf / omr_sheets.py (corner squares + QR code);
- *   - page 1 of the exam with its multiple-choice grid and code squares (exam_grid.py).
+ *   - page 1 of the exam with its multiple-choice grid and code squares (exam_grid.py);
+ *   - Word/PDF score sheets: QR code in the version box + Student ID grid with four black squares.
  */
 (function (SS) {
   "use strict";
@@ -232,9 +233,9 @@
     return B.map((b, i) => b / A[i][i]).concat([1]);
   }
 
-  /** Straightened A4 page at PX px/mm: the marks go to `targets` (mm). */
-  function straighten(im, marks, targets) {
-    const W = PAGE_W * PX, H = PAGE_H * PX, out = img(W, H, 255);
+  /** Straightened page (default A4) at PX px/mm: the marks go to `targets` (mm). */
+  function straighten(im, marks, targets, wMm = PAGE_W, hMm = PAGE_H) {
+    const W = Math.round(wMm * PX), H = Math.round(hMm * PX), out = img(W, H, 255);
     const M = homography(targets.map(([x, y]) => [x * PX, y * PX]), marks);   // page -> scan
     const { data, w, h } = im;
     for (let Y = 0; Y < H; Y++) {
@@ -277,12 +278,12 @@
     return o;
   }
 
-  function qrText(im) {
+  function qrFind(im) {
     const rgba = new Uint8ClampedArray(im.w * im.h * 4);
     for (let i = 0; i < im.data.length; i++) { const v = im.data[i]; rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = v; rgba[4 * i + 3] = 255; }
-    const r = SS.jsQR()(rgba, im.w, im.h, { inversionAttempts: "dontInvert" });
-    return r ? r.data : "";
+    return SS.jsQR()(rgba, im.w, im.h, { inversionAttempts: "dontInvert" });
   }
+  function qrText(im) { const r = qrFind(im); return r ? r.data : ""; }
 
   function readQR(page) {
     const [x, y, s] = G().QR_BOX, pad = 6;
@@ -302,9 +303,9 @@
     return { data: ink, w: b.w, h: b.h };
   }
 
-  /** Share of ink inside a bubble (inner 65%, so the outline does not count). */
-  function fill(ink, x, y) {
-    const r = Math.floor(G().R * 0.65 * PX), cx = Math.round(x * PX), cy = Math.round(y * PX);
+  /** Share of ink inside a bubble (inner 65%, so the outline does not count). rr: that radius in mm. */
+  function fill(ink, x, y, rr = G().R * 0.65) {
+    const r = Math.floor(rr * PX), cx = Math.round(x * PX), cy = Math.round(y * PX);
     let s = 0, n = 0;
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (dx * dx + dy * dy > r * r) continue;
@@ -378,10 +379,10 @@
     const sh = newSheet(label);
     const marks = findMarks(im, ppm);
     if (!marks) {
-      const g = readExamGrid(label, im, ppm, key, labels);
+      const g = readExamGrid(label, im, ppm, key, labels) || readScoreSheet(label, im, ppm, key, labels);
       if (g) return g;
       sh.skipped = true;
-      sh.issues.push("no answer sheet or exam grid on this page");
+      sh.issues.push("no answer sheet, exam grid or score sheet on this page");
       return sh;
     }
     let page = straighten(im, marks, G().MARKS);
@@ -399,10 +400,22 @@
     sh.lay = lay; sh.image = page;
     const ink = inkOf(page);
 
-    const digits = [];
     const idb = lay.idBubbles();
-    for (let i = 0; i < lay.idDigits; i++) {
-      const [a, note] = choose(idb.filter(([j]) => j === i).map(([, d, x, y]) => [d, fill(ink, x, y)]));
+    readId(sh, lay.idDigits, (i) => idb.filter(([j]) => j === i).map(([, d, x, y]) => [d, fill(ink, x, y)]));
+
+    for (const { q, ch } of lay.answerRows()) {
+      const [a, note] = choose(ch.map(([c, x, y]) => [c, fill(ink, x, y)]));
+      sh.answers.push(a);
+      if (note) sh.cellNotes.set(q, note);
+    }
+    return sh;
+  }
+
+  /** Student ID from the bubble scores of each digit column: scores(i) -> [[digit, fill], ...]. */
+  function readId(sh, n, scores) {
+    const digits = [];
+    for (let i = 0; i < n; i++) {
+      const [a, note] = choose(scores(i));
       if (a.length !== 1) {
         digits.push("?");
         if (a || note) sh.issues.push(`student ID digit ${i + 1}: ${note}`);
@@ -411,15 +424,143 @@
         if (note) sh.issues.push(`student ID digit ${i + 1}: ${note}`);
       }
     }
+    sh.idRead = digits;
     const sid = digits.join("").replace(/\?+$/, "");
     if (sid.includes("?") || !sid) sh.issues.push(`student ID incomplete: ${digits.join("")}`);
     sh.studentId = sid;
+  }
 
-    for (const { q, ch } of lay.answerRows()) {
-      const [a, note] = choose(ch.map(([c, x, y]) => [c, fill(ink, x, y)]));
-      sh.answers.push(a);
-      if (note) sh.cellNotes.set(q, note);
+  // ---------- score sheets (Word / PDF): Student ID grid only ----------
+  /** What a score sheet gives: version, code and student ID (no answers: the grader writes the points). */
+  class ScoreLayout {
+    constructor(version, code, idDigits, labels) { Object.assign(this, { version, code, idDigits, labels: labels || [] }); }
+    get n() { return 0; }
+    answerRows() { return []; }
+    label(q) { return (q < this.labels.length ? this.labels[q] : "") || String(q + 1); }
+  }
+
+  /** Score-sheet QR code on the whole page: {text, x, y} (centre, image pixels) or null. */
+  function findSheetQR(im) {
+    const clean = () => {   // smoothed and black/white: helps with noisy, slightly blurred scans
+      const b = blur(im, 3), t = otsu(b), o = img(im.w, im.h);
+      for (let i = 0; i < o.data.length; i++) o.data[i] = b.data[i] <= t ? 0 : 255;
+      return o;
+    };
+    for (const make of [() => shrink(im, 0.5), () => im, clean]) {
+      const x = make(), r = qrFind(x);
+      if (r && r.data) {
+        const L = r.location, pts = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner], k = im.w / x.w;
+        return { text: r.data, x: pts.reduce((a, p) => a + p.x, 0) / 4 * k, y: pts.reduce((a, p) => a + p.y, 0) / 4 * k };
+      }
     }
+    return null;
+  }
+
+  /** Binary opening with a k x k square: keeps only dark parts at least k px wide (drops lines, text, outlines). */
+  function opening(m, w, h, k) {
+    const sat = (src) => {
+      const S = new Int32Array((w + 1) * (h + 1));
+      for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x++) { r += src[y * w + x]; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + r; } }
+      return S;
+    };
+    const box = (S, x0, y0, x1, y1) => S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0];
+    const a = k >> 1, b = k - a, E = sat(m), er = new Uint8Array(w * h), out = new Uint8Array(w * h);
+    for (let y = a; y < h - b; y++) for (let x = a; x < w - b; x++) if (box(E, x - a, y - a, x + b, y + b) === k * k) er[y * w + x] = 1;
+    const D = sat(er);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+      if (box(D, Math.max(0, x - b + 1), Math.max(0, y - b + 1), Math.min(w, x + a + 1), Math.min(h, y + a + 1)) > 0) out[y * w + x] = 1;
+    return out;
+  }
+
+  /** The four black squares of the Student ID grid, ordered TL, TR, BR, BL (TL-TR is the side nearer the QR code). */
+  function findIdMarks(im, ppm, g, qr) {
+    const side = g.MS * ppm, t = otsu(im), dark = new Uint8Array(im.data.length);
+    for (let i = 0; i < dark.length; i++) dark[i] = im.data[i] <= t ? 1 : 0;
+    const cands = blobs(opening(dark, im.w, im.h, Math.max(3, Math.round(0.4 * side))), im.w, im.h).filter((b) =>
+      b.rw > 0.6 * side && b.rw < 1.5 * side && b.rh > 0.6 * side && b.rh < 1.5 * side &&
+      b.rw / b.rh > 0.75 && b.rw / b.rh < 1.33 && b.n >= 0.8 * b.rw * b.rh).map((b) => [b.cx, b.cy]);
+    if (cands.length < 4) return null;
+    const S = g.W - g.MS, K = (g.H - g.MS) / S;
+    const near = (x, y, tol) => {
+      let k = null, bd = tol * tol;
+      for (const p of cands) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; k = p; } }
+      return k ? [k, Math.sqrt(bd)] : null;
+    };
+    let best = null, bestErr = Infinity;
+    for (const a of cands) for (const b of cands) {
+      if (a === b) continue;
+      const vx = b[0] - a[0], vy = b[1] - a[1], len = Math.hypot(vx, vy), scale = len / (S * ppm);
+      if (scale < 0.75 || scale > 1.33) continue;
+      const px = -vy * K, py = vx * K, tol = 0.08 * len;   // a=TL, b=TR: the grid goes "down" from a-b
+      const c = near(b[0] + px, b[1] + py, tol), d = near(a[0] + px, a[1] + py, tol);
+      if (!c || !d) continue;
+      const err = (c[1] + d[1]) / len;
+      if (err < bestErr) { bestErr = err; best = [a, b, c[0], d[0]]; }
+    }
+    if (!best) return null;
+    const [a, b, c, d] = best, dq = (p, q) => Math.hypot((p[0] + q[0]) / 2 - qr.x, (p[1] + q[1]) / 2 - qr.y);
+    return dq(a, b) <= dq(c, d) ? best : [c, d, a, b];
+  }
+
+  /** Where the bubbles really are (Word draws them as a ○ character, so they can be off the cell centres):
+   *  the shift (dx, dy) and radius r (mm) that put the most ink on rings round the bubble centres. */
+  function bubbleFit(ink, centres, r0) {
+    const ring = (a, b) => {
+      const o = [], R = Math.ceil(b * PX);
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const d = Math.hypot(x, y) / PX; if (d >= a && d <= b) o.push(y * ink.w + x); }
+      return o;
+    };
+    const mean = (offs, dx, dy) => {
+      let s = 0, n = 0;
+      for (const [x, y] of centres) {
+        const c = Math.round((y + dy) * PX) * ink.w + Math.round((x + dx) * PX);
+        for (const o of offs) { const v = ink.data[c + o]; if (v !== undefined) { s += v; n++; } }
+      }
+      return n ? s / n : 0;
+    };
+    const rings = [];
+    for (let r = 0.6; r <= 2.05; r += 0.1) rings.push([r, ring(r - 0.15, r + 0.15), ring(r + 0.45, r + 0.75)]);
+    let best = { s: -1, dx: 0, dy: 0, r: r0 };
+    const search = (rs, dxs, dys) => {
+      for (const [r, inner, outer] of rs) for (const dx of dxs) for (const dy of dys) {
+        const s = mean(inner, dx, dy) - mean(outer, dx, dy);
+        if (s > best.s) best = { s, dx, dy, r };
+      }
+    };
+    const steps = (c, h, st) => { const o = []; for (let v = c - h; v <= c + h + 1e-9; v += st) o.push(v); return o; };
+    search(rings, steps(0, 1.5, 0.5), steps(0, 1.5, 0.5));
+    search(rings.filter(([r]) => Math.abs(r - best.r) < 0.15), steps(best.dx, 0.375, 0.125), steps(best.dy, 0.375, 0.125));
+    return best;
+  }
+
+  /** A Word/PDF score sheet: QR code "SS2;version;code;idDigits" + Student ID grid. null if the page is not one. */
+  function readScoreSheet(label, im, ppm, key, labels) {
+    const qr = findSheetQR(im);
+    if (!qr) return null;
+    const p = qr.text.split(";"), n = parseInt(p[3], 10);
+    if (p.length !== 4 || p[0] !== "SS2" || !(n >= 1 && n <= 12)) return null;
+    const sh = newSheet(label);
+    const code = p[2], g = SS.pdf.idGeom(n), PAD = 4;
+    sh.lay = new ScoreLayout(p[1] || key.get(code) || "", code, n, labels);
+    const marks = findIdMarks(im, ppm, g, qr);
+    if (!marks) {
+      sh.image = im;
+      sh.issues.push("score sheet: the four black squares of the Student ID grid were not found, type the ID");
+      return sh;
+    }
+    const local = straighten(im, marks, g.marks.map(([x, y]) => [x + PAD, y + PAD]), g.W + 2 * PAD, g.H + 2 * PAD);
+    sh.image = local;
+    const ink = inkOf(local);
+    const centres = [];
+    for (let j = 0; j < n; j++) for (let d = 0; d < 10; d++) { const [x, y] = g.bubble(j, d); centres.push([x + PAD, y + PAD]); }
+    const { dx, dy, r } = bubbleFit(ink, centres, g.R);
+    readId(sh, n, (j) => Array.from({ length: 10 }, (_, d) => [String(d), fill(ink, centres[j * 10 + d][0] + dx, centres[j * 10 + d][1] + dy, r * 0.65)]));
+    // for the check picture: the bubble read in each column (mm in sh.image), or the column when unreadable
+    sh.idCircles = sh.idRead.map((c, j) => {
+      const col = centres.slice(j * 10, j * 10 + 10).map(([x, y]) => [x + dx, y + dy]);
+      return c === "?" ? { box: [col[0][0] - g.DW / 2, col[0][1] - g.RH / 2, col[9][0] + g.DW / 2, col[9][1] + g.RH / 2] }
+        : { x: col[+c][0], y: col[+c][1], r: r + 0.5 };
+    });
     return sh;
   }
 
@@ -433,6 +574,6 @@
     return o;
   }
 
-  SS.omr = { readPage, layoutFromPayload, GridLayout, codeOk, ppmOfImage, grey, choose, findMarks, findGridMarks,
+  SS.omr = { readPage, layoutFromPayload, GridLayout, ScoreLayout, codeOk, ppmOfImage, grey, choose, findMarks, findGridMarks,
     straighten, rotate180, crop, PX, HAND, DPI: 200, EG };
 })(globalThis.SS = globalThis.SS || {});

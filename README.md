@@ -8,7 +8,7 @@ What it does:
 1. It reads the score-sheet Excel (Setup tab, and the Key tab if it is filled).
 2. It can import `versions-key.csv` into the Key tab and save the Excel.
 3. It makes one Word file per version, one PDF with all score sheets, and the scan sheets PDF.
-4. It reads the scans (bubble sheets, or page 1 of exams with the answer grid) into the Grading tab.
+4. It reads the scans (bubble sheets, page 1 of exams with the answer grid, or the Word/PDF score sheets: student ID and version only) into the Grading tab.
 
 The files and the results are the same as the Python tool's, so you can mix the two.
 

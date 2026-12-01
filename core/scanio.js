@@ -79,9 +79,21 @@
 
   /** Page picture with what was read (green = read as marked, orange = check), half size, as a JPEG blob. */
   async function checkImage(sh) {
-    const s = 0.5, PX = SS.omr.PX * s;
+    const s = sh.idCircles ? 2 : 0.5, PX = SS.omr.PX * s;   // the score-sheet grid is small: show it larger
     const c = greyCanvas(sh.image, s), ctx = c.getContext("2d");
     ctx.lineWidth = 2;
+    if (sh.idCircles) {   // score sheet: the straightened Student ID grid
+      const k = c.width / sh.image.w * SS.omr.PX;
+      for (const m of sh.idCircles) {
+        if (m.box) {
+          ctx.strokeStyle = "#ff8c00";
+          ctx.strokeRect(m.box[0] * k, m.box[1] * k, (m.box[2] - m.box[0]) * k, (m.box[3] - m.box[1]) * k);
+        } else {
+          ctx.strokeStyle = "#00aa00";
+          ctx.beginPath(); ctx.arc(m.x * k, m.y * k, m.r * k, 0, 2 * Math.PI); ctx.stroke();
+        }
+      }
+    }
     if (sh.lay) {
       for (const { q, ch } of sh.lay.answerRows()) {
         const bad = sh.cellNotes.has(q), a = sh.answers[q] || "";

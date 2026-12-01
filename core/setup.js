@@ -68,6 +68,15 @@
       if (withCounts) bits.push(`${this.totalQ} questions`, `${fmt(this.totalPoints)} points`);
       return bits;
     }
+    /** Exam form rows: {w: column widths (cm), pairs: [[label, value], …]}. Empty values are written by hand. */
+    formRows() {
+      const w2 = [2.6, 5.6, 3.8, 5.0];
+      return [
+        { w: [2.6, 14.4], pairs: [["Program:", this.program || ""]] },
+        { w: w2, pairs: [["Subject:", this.course || ""], ["Year/ Campus/ Group:", this.group || ""]] },
+        { w: w2, pairs: [["Type of Exam:", this.exam || ""], ["Date:", this.date ? dateText(this.date) : ""]] },
+      ];
+    }
     get safeExam() { return safeName(this.exam, "exam"); }
   }
 
@@ -84,6 +93,8 @@
     }
     st.course = cellText(ws.getRef("B4"));
     st.exam = cellText(ws.getRef("B5")) || "Exam";
+    st.program = cellText(ws.getRef("F4"));   // exam form; empty = written by hand
+    st.group = cellText(ws.getRef("F5"));
     st.date = excelDate(ws.getRef("B6"));
     st.minutes = Math.trunc(num("B7", 0));
     st.versions = Math.trunc(num("B8", 1));

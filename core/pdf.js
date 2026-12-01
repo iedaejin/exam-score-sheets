@@ -25,6 +25,19 @@
 
   // ---------------- score sheets ----------------
 
+  /** Student ID grid of the score sheets (mm, from its top-left corner), the same in Word and PDF:
+   *  black 3.5 mm squares in the corners (for the scan reader), a box per digit, bubbles 0-9 per digit. */
+  function idGeom(n) {
+    const MS = 3.5, BOX = 5.5, RH = 4.2, DW = Math.min(4.5, 36 / n);
+    const W = 2 * MS + n * DW, H = 2 * MS + BOX + 10 * RH;
+    return { n, MS, BOX, RH, DW, W, H, R: Math.min(1.5, DW / 2 - 0.4),
+      marks: [[MS / 2, MS / 2], [W - MS / 2, MS / 2], [W - MS / 2, H - MS / 2], [MS / 2, H - MS / 2]],
+      bubble: (j, d) => [MS + j * DW + DW / 2, MS + BOX + d * RH + RH / 2] };
+  }
+  /** QR text of a score sheet: "SS2;version;code;idDigits". */
+  const sheetPayload = (v, code, idDigits) => `SS2;${v};${code || ""};${idDigits}`;
+
+
   function scoreSheetsPdf(st, idDigits = 8) {
     const versions = st.versionList();
     const doc = newDoc(`${st.exam} — Score sheets`, st.course);
@@ -77,21 +90,21 @@
       }
     }
 
-    /** Student ID grid (mm): title, a box per digit, then bubbles 0-9 per digit. Returns its bottom y. */
+    /** Student ID grid (mm): title, then the grid of idGeom (corner marks, a box per digit, bubbles 0-9). Returns its bottom y. */
     function idGrid(x, top, w, n) {
-      const LW = 4, DW = Math.min(4.5, (w - LW) / n), gx = x + (w - LW - n * DW) / 2;
+      const g = idGeom(n), gx = x + (w - g.W) / 2, gy = top + 4.6;
       font(doc, 9, "bold", NAVY); doc.text("Student ID", x + w / 2, top + 3.4, { align: "center" });
-      const by = top + 4.6;
+      doc.setFillColor("#000000");
+      for (const [mx, my] of g.marks) doc.rect(gx + mx - g.MS / 2, gy + my - g.MS / 2, g.MS, g.MS, "F");
       doc.setDrawColor("#000000"); doc.setLineWidth(0.5 * PT);
-      for (let j = 0; j < n; j++) doc.rect(gx + LW + j * DW, by, DW, 5.5, "S");
-      const ry = by + 5.5 + 0.6, RH = 4.0;
+      for (let j = 0; j < n; j++) doc.rect(gx + g.MS + j * g.DW, gy + g.MS, g.DW, g.BOX, "S");
       for (let d = 0; d < 10; d++) {
-        const cy = ry + d * RH + RH / 2;
-        font(doc, 7.5, "normal", GREY); doc.text(String(d), gx + LW / 2, cy + 7.5 * 0.34 * PT, { align: "center" });
+        const [, cy] = g.bubble(0, d);
+        font(doc, 7.5, "normal", GREY); doc.text(String(d), gx + g.MS / 2, gy + cy + 7.5 * 0.34 * PT, { align: "center" });
         doc.setLineWidth(0.6 * PT);
-        for (let j = 0; j < n; j++) doc.circle(gx + LW + j * DW + DW / 2, cy, Math.min(1.5, DW / 2 - 0.4), "S");
+        for (let j = 0; j < n; j++) { const [bx] = g.bubble(j, d); doc.circle(gx + bx, gy + cy, g.R, "S"); }
       }
-      const end = ry + 10 * RH;
+      const end = gy + g.H;
       font(doc, 7, "normal", GREY); doc.text("Fill one bubble per column.", x + w / 2, end + 2.8, { align: "center" });
       return end + 3.6;
     }
@@ -102,25 +115,46 @@
       const bits = st.infoBits(true);
       const L = SS.logo, LW = 36;
       if (L) doc.addImage("data:image/png;base64," + L.png, "PNG", X0 + PAD, y + (H - LW * L.h / L.w) / 2, LW, LW * L.h / L.w, "logo");
-      const TX = X0 + 40 + PAD;
+      const TX = X0 + 40 + PAD, bx = X0 + 122, bw = 48, tw = bx - TX - 2;
+      const fit = (t, size, style) => { font(doc, size, style); while (size > 6 && doc.getTextWidth(t) > tw) font(doc, size -= 0.25, style); };
       let b = y + (H - 34.2 * PT) / 2;
-      font(doc, 11, "bold", NAVY); doc.text(st.course, TX, b + 11 * PT * 0.9);
+      fit(st.course, 11, "bold"); doc.setTextColor(NAVY); doc.text(st.course, TX, b + 11 * PT * 0.9);
       b += 13.2 * PT;
-      font(doc, 11, "bold"); doc.text(`${st.exam} — Score sheet`, TX, b + 11 * PT * 0.9);
+      fit(`${st.exam} — Score sheet`, 11, "bold"); doc.text(`${st.exam} — Score sheet`, TX, b + 11 * PT * 0.9);
       b += 13.2 * PT;
-      font(doc, 8.5, "normal", "#595959"); doc.text(bits.join("   ·   "), TX, b + 8.5 * PT * 0.9);
-      const bx = X0 + 132, bw = 38;
+      fit(bits.join("   ·   "), 8.5, "normal"); doc.setTextColor("#595959"); doc.text(bits.join("   ·   "), TX, b + 8.5 * PT * 0.9);
+      // Version box: QR code (for the scan reader) on the left, version and code on the right
       doc.setFillColor(SOFT); doc.setDrawColor(NAVY); doc.setLineWidth(1.5 * PT);
       doc.rect(bx, y, bw, H, "FD");
+      qr(doc, sheetPayload(letter, code, idDigits), bx + 2, y + 2, H - 4);
+      const cx = bx + H - 2 + (bw - H + 2) / 2;
       const big = letter.length <= 3 ? 26 : 18;
       const total = (9.6 + big * 1.1 + (code ? 10.8 : 0)) * PT;
       let vb = y + (H - total) / 2;
-      font(doc, 8, "bold", NAVY); doc.text("VERSION", bx + bw / 2, vb + 9.6 * PT * 0.8, { align: "center" });
+      font(doc, 8, "bold", NAVY); doc.text("VERSION", cx, vb + 9.6 * PT * 0.8, { align: "center" });
       vb += 9.6 * PT;
-      font(doc, big, "bold", NAVY); doc.text(letter, bx + bw / 2, vb + big * 1.1 * PT * 0.82, { align: "center" });
+      font(doc, big, "bold", NAVY); doc.text(letter, cx, vb + big * 1.1 * PT * 0.82, { align: "center" });
       vb += big * 1.1 * PT;
-      if (code) { font(doc, 9, "bold", NAVY); doc.text(`Code ${code}`, bx + bw / 2, vb + 10.8 * PT * 0.8, { align: "center" }); }
+      if (code) { font(doc, 9, "bold", NAVY); doc.text(`Code ${code}`, cx, vb + 10.8 * PT * 0.8, { align: "center" }); }
       y += H + 3.5;
+
+      // Exam form: label + value on a line (blank values are written by hand)
+      const FH = 6;
+      for (const { w, pairs } of st.formRows()) {
+        let fx = X0;
+        pairs.forEach(([lab, val], i) => {
+          const lw = w[2 * i] * 10, vw = w[2 * i + 1] * 10;
+          font(doc, 9, "bold", NAVY); doc.text(lab, fx + PAD, y + FH - 1.6);
+          let size = 9;   // shrink a long value so it stays on its line
+          font(doc, size, "normal");
+          while (size > 6 && doc.getTextWidth(val) > vw - 2 * PAD) { size -= 0.5; font(doc, size, "normal"); }
+          doc.text(val, fx + lw + PAD, y + FH - 1.6);
+          doc.setDrawColor(GREY); doc.setLineWidth(0.5 * PT); doc.line(fx + lw, y + FH, fx + lw + vw, y + FH);
+          fx += lw + vw;
+        });
+        y += FH;
+      }
+      y += 3;
 
       // Left: name line, section summary. Right: Student ID grid from the name line down.
       const SW = 124, gTop = y;
@@ -344,5 +378,5 @@
     return { name: `scan-sheets-${st.safeExam}-all.pdf`, data: new Uint8Array(doc.output("arraybuffer")) };
   }
 
-  SS.pdf = { scoreSheetsPdf, scanSheetsPdf, Layout, layouts, geometry: { PAGE_H, MARK, MARKS, R, QR_BOX, ID_X0, ID_DX, ID_Y0, ID_DY, ANS_Y0, ANS_Y1, ANS_X0, ANS_X1, OPT_DX, LABEL_W } };
+  SS.pdf = { scoreSheetsPdf, scanSheetsPdf, Layout, layouts, idGeom, sheetPayload, geometry: { PAGE_H, MARK, MARKS, R, QR_BOX, ID_X0, ID_DX, ID_Y0, ID_DY, ANS_Y0, ANS_Y1, ANS_X0, ANS_X1, OPT_DX, LABEL_W } };
 })(globalThis.SS = globalThis.SS || {});

@@ -233,9 +233,11 @@
       const ok = scan.sheets.filter((s) => s.lay && !SS.grading.needsCheck(s)).length;
       const chk = scan.sheets.filter(SS.grading.needsCheck).length;
       log(out, chk ? "warn" : "ok", `${chk ? "⚠" : "✓"} Read ${scan.sheets.length} answer page${scan.sheets.length === 1 ? "" : "s"}: ${ok} clean, ${chk} to check.` +
-        (scan.skipped.length ? ` Skipped ${scan.skipped.length} page${scan.skipped.length === 1 ? "" : "s"} without an answer grid.` : ""));
+        (scan.skipped.length ? ` Skipped ${scan.skipped.length} page${scan.skipped.length === 1 ? "" : "s"} with nothing to read.` : ""));
       const grids = scan.sheets.filter((s) => s.nameCrop).length;
       if (grids) log(out, "", `${grids} exam grid${grids === 1 ? "" : "s"}: type the student IDs from names.pdf after you write to the Excel.`);
+      const scores = scan.sheets.filter((s) => s.lay instanceof SS.omr.ScoreLayout).length;
+      if (scores) log(out, "", `${scores} score sheet${scores === 1 ? "" : "s"}: student ID and version read; type the points on the Grading tab.`);
     } catch (e) {
       log(out, "err", `✗ ${e.message || e}`);
     } finally {
