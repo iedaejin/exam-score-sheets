@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exam Score Sheets</title>
+  <link rel="icon" href="icons/icon-48.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header>
+    <h1>Exam Score Sheets</h1>
+    <p class="lead">Make Word score sheets, a printable PDF and scan sheets from the score-sheet Excel,
+      then read the scanned answers into it. Everything runs in this browser: your files are never uploaded.</p>
+  </header>
+
+  <main>
+    <section class="card" id="step-excel">
+      <h2><span class="num">1</span> Choose the Excel file</h2>
+      <p>Use a copy of the template with the <b>Setup</b> tab filled in.
+        <a href="template/score-sheet-template.xlsx" download>Download the empty template</a>.</p>
+      <div class="drop" id="drop-excel">
+        <button type="button" id="pick-excel">Choose .xlsx…</button>
+        <span class="hint">or drop it here</span>
+        <input type="file" id="file-excel" accept=".xlsx" hidden>
+      </div>
+      <div id="summary" class="summary" hidden></div>
+    </section>
+
+    <section class="card" id="step-key" hidden>
+      <h2><span class="num">2</span> Import the answer key <span class="opt">(optional)</span></h2>
+      <p>A <code>versions-key.csv</code> (one row per version) fills the <b>Key</b> tab:
+        version names, answers, question labels and an optional <code>points</code> row.</p>
+      <div class="row">
+        <button type="button" id="pick-csv">Choose CSV…</button>
+        <label class="check"><input type="checkbox" id="use-labels" checked> Use the CSV column names as question labels</label>
+        <input type="file" id="file-csv" accept=".csv,text/csv" hidden>
+      </div>
+      <div id="key-log" class="log" hidden></div>
+      <div class="row" id="save-row" hidden>
+        <button type="button" id="save-excel" class="primary">Save the Excel</button>
+        <span class="hint" id="save-hint"></span>
+      </div>
+    </section>
+
+    <section class="card" id="step-make" hidden>
+      <h2><span class="num">3</span> Make the sheets</h2>
+      <div class="opts">
+        <label class="check"><input type="checkbox" id="out-docx" checked> Word score sheet per version (.docx)</label>
+        <label class="check"><input type="checkbox" id="out-pdf" checked> All score sheets in one PDF</label>
+        <label class="check"><input type="checkbox" id="out-scan" checked> Scan sheets (bubble sheets) PDF</label>
+        <label class="inline">Student ID digits <input type="number" id="id-digits" min="1" max="12" value="8"></label>
+      </div>
+      <div class="row">
+        <button type="button" id="make" class="primary">Make sheets</button>
+        <span class="hint" id="make-hint"></span>
+      </div>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <div id="make-log" class="log" hidden></div>
+    </section>
+
+    <section class="card" id="step-scan" hidden>
+      <h2><span class="num">4</span> Read the scans</h2>
+      <p>Scanned bubble sheets, or page 1 of exams with the answer grid: PDF (200–300 dpi) or photos (JPG, PNG).
+        The answers go into the <b>Grading</b> tab.</p>
+      <div class="drop" id="drop-scan">
+        <button type="button" id="pick-scan">Choose scans…</button>
+        <span class="hint">or drop them here (several files are fine)</span>
+        <input type="file" id="file-scan" accept=".pdf,application/pdf,image/jpeg,image/png" multiple hidden>
+      </div>
+      <progress id="scan-progress" max="1" value="0" hidden></progress>
+      <div id="scan-log" class="log" hidden></div>
+      <div id="scan-results" hidden>
+        <div class="table-wrap"><table id="scan-table"></table></div>
+        <div class="row">
+          <button type="button" id="write-grading" class="primary">Write to the Excel</button>
+          <button type="button" id="dl-report">scan-report.csv</button>
+          <button type="button" id="dl-checks">Check images (ZIP)</button>
+          <button type="button" id="dl-names">names.pdf</button>
+        </div>
+        <p class="hint" id="write-hint"></p>
+        <div id="checks" class="checks"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>Close the Excel file in Excel before you save it here.</footer>
+
+  <script src="lib/jszip.min.js"></script>
+  <script src="lib/jspdf.umd.min.js"></script>
+  <script src="lib/qrcode.js"></script>
+  <script src="core/setup.js"></script>
+  <script src="core/xlsx.js"></script>
+  <script src="core/docx.js"></script>
+  <script src="core/pdf.js"></script>
+  <script src="lib/pdf.min.js"></script>
+  <script src="lib/pdf.worker.min.js"></script>
+  <script src="lib/jsQR.js"></script>
+  <script src="core/omr.js"></script>
+  <script src="core/grading.js"></script>
+  <script src="core/scanio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

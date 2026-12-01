@@ -1,0 +1,65 @@
+:root {
+  --bg: #f4f6fa; --card: #ffffff; --ink: #1c2333; --muted: #5d6678; --line: #d8dde8;
+  --accent: #1f3a68; --accent-ink: #ffffff; --soft: #e6ecf7;
+  --ok: #1d6b3a; --warn: #8a5a00; --err: #a3262a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12161f; --card: #1b212d; --ink: #e6e9ef; --muted: #9aa3b5; --line: #2f3747;
+    --accent: #7fa3e0; --accent-ink: #0d1320; --soft: #243149;
+    --ok: #6fcf8f; --warn: #e6b450; --err: #f08080;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+header, main, footer { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 28px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; color: var(--accent); }
+.lead { color: var(--muted); margin: 0 0 18px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+.card.muted { opacity: .75; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); font-size: .85rem; }
+.opt { color: var(--muted); font-weight: normal; font-size: .9rem; }
+p { margin: 6px 0; }
+a { color: var(--accent); }
+code { background: var(--soft); padding: 1px 4px; border-radius: 4px; font-size: .9em; }
+button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--soft); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 10px; }
+.opts { display: grid; gap: 6px; }
+.check, .inline { display: flex; align-items: center; gap: 8px; }
+.inline input { width: 5em; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--card); color: var(--ink); }
+.hint { color: var(--muted); font-size: .9rem; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 18px; display: flex; gap: 12px;
+  align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.drop.over { border-color: var(--accent); background: var(--soft); }
+.summary { margin-top: 12px; }
+.summary h3 { margin: 0; font-size: 1rem; }
+.summary .meta { color: var(--muted); font-size: .9rem; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: .92rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+th { color: var(--muted); font-weight: 600; }
+th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.log { margin-top: 10px; font-size: .9rem; border-left: 3px solid var(--line); padding: 4px 10px; }
+.log div { margin: 2px 0; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+progress { width: 100%; margin-top: 10px; }
+footer { color: var(--muted); font-size: .85rem; padding-bottom: 28px; }
+.table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; margin-top: 10px; }
+#scan-table { margin-top: 0; font-size: .85rem; }
+#scan-table td { vertical-align: top; }
+#scan-table td.ans { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; min-width: 12em; }
+#scan-table tr.st-check td:first-child { border-left: 3px solid var(--warn); }
+#scan-table tr.st-clean td:first-child { border-left: 3px solid var(--ok); }
+#scan-table tr.st-skip { color: var(--muted); }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.checks figure { margin: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--soft); }
+.checks img { width: 100%; display: block; background: #fff; }
+.checks figcaption { font-size: .8rem; padding: 4px 8px; }
+#scan-table td:last-child { min-width: 14em; }
