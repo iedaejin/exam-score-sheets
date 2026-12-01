@@ -81,11 +81,27 @@
     ];
   }
 
+  // Logo: 3.6 cm wide, inline picture (rId3 -> word/media/logo.png)
+  const LOGO_W = 3.4, EMU = 360000;
+  function logoRun() {
+    const L = SS.logo;
+    if (!L) return "";
+    const cx = Math.round(LOGO_W * EMU), cy = Math.round(LOGO_W * EMU * L.h / L.w);
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
+      `<wp:docPr id="1" name="Logo" descr="${esc(L.alt)}"/>` +
+      `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+      `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>` +
+      `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+
   function body(st, letter, code) {
     const out = [];
-    // Header block: title left, version box right
+    // Header block: logo, title, version box
     const bits = st.infoBits(true);
-    const left = cell(13.0, [
+    const logo = cell(4.0, para(logoRun()));
+    const left = cell(9.2, [
       para(run(st.course, { size: 11, bold: true, color: NAVY })),
       para(run(`${st.exam} — Score sheet`, { size: 11, bold: true })),
       para(run(bits.join("   ·   "), { size: 8.5, color: "595959" })),
@@ -96,8 +112,8 @@
       para(run(letter, { size: letter.length <= 3 ? 26 : 18, bold: true, color: NAVY }), { align: "center" }),
     ];
     if (code) vparas.push(para(run(`Code ${code}`, { size: 9, bold: true, color: NAVY }), { align: "center" }));
-    const right = cell(4.0, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
-    out.push(table([13.0, 4.0], [row([left, right])], { borders: false }));
+    const right = cell(3.8, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
+    out.push(table([4.0, 9.2, 3.8], [row([logo, left, right])], { borders: false }));
     out.push(para([run("Name: ", { size: 10, bold: true }), run("_".repeat(42) + "   ", { size: 10 }),
       run("Student ID: ", { size: 10, bold: true }), run("_".repeat(16), { size: 10 })], { before: 8, after: 6 }));
 
@@ -154,14 +170,14 @@
   }
 
   const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
   const RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
   const DOC_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`;
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/></Relationships>`;
   const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`;
-  const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"`;
+  const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`;
 
   function footerText(st, letter, code) {
     return `${st.exam} · Version ${letter}` + (code ? ` · Code ${code}` : "");
@@ -180,6 +196,7 @@
     zip.file("word/document.xml", doc);
     zip.file("word/styles.xml", STYLES);
     zip.file("word/footer1.xml", footer);
+    if (SS.logo) zip.file("word/media/logo.png", SS.logo.png, { base64: true });
     const data = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return { name: `score-sheet-${st.safeExam}-${safeName(letter, "v")}.docx`, data };
   }

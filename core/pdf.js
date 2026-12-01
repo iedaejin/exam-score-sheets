@@ -81,13 +81,16 @@
       // Title block + version box
       const H = 20;
       const bits = st.infoBits(true);
+      const L = SS.logo, LW = 36;
+      if (L) doc.addImage("data:image/png;base64," + L.png, "PNG", X0 + PAD, y + (H - LW * L.h / L.w) / 2, LW, LW * L.h / L.w, "logo");
+      const TX = X0 + 40 + PAD;
       let b = y + (H - 34.2 * PT) / 2;
-      font(doc, 11, "bold", NAVY); doc.text(st.course, X0 + PAD, b + 11 * PT * 0.9);
+      font(doc, 11, "bold", NAVY); doc.text(st.course, TX, b + 11 * PT * 0.9);
       b += 13.2 * PT;
-      font(doc, 11, "bold"); doc.text(`${st.exam} — Score sheet`, X0 + PAD, b + 11 * PT * 0.9);
+      font(doc, 11, "bold"); doc.text(`${st.exam} — Score sheet`, TX, b + 11 * PT * 0.9);
       b += 13.2 * PT;
-      font(doc, 8.5, "normal", "#595959"); doc.text(bits.join("   ·   "), X0 + PAD, b + 8.5 * PT * 0.9);
-      const bx = X0 + 130, bw = 40;
+      font(doc, 8.5, "normal", "#595959"); doc.text(bits.join("   ·   "), TX, b + 8.5 * PT * 0.9);
+      const bx = X0 + 132, bw = 38;
       doc.setFillColor(SOFT); doc.setDrawColor(NAVY); doc.setLineWidth(1.5 * PT);
       doc.rect(bx, y, bw, H, "FD");
       const big = letter.length <= 3 ? 26 : 18;

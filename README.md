@@ -59,6 +59,7 @@ The `examples/` folder has `example-exam.xlsx` (3 versions, key filled in), `exa
 | `index.html`, `app.js`, `app.css` | The page |
 | `core/xlsx.js` | Reads and edits the .xlsx in place (keeps styles and formulas) |
 | `core/setup.js` | Setup and Key rules (same as `make_score_sheets.py` and `import_key.py`) |
+| `core/logo.js` | IE School of Science & Technology logo (PNG as base64; same as `../assets/ie-sst-logo.png`) |
 | `core/docx.js` | Word score sheets |
 | `core/pdf.js` | Score sheets PDF and scan sheets (same geometry as `omr_sheets.py`) |
 | `core/omr.js` | Reads one page: corner marks, QR, bubbles, exam grid (port of `read_scans.py` and `exam_grid.py`) |
