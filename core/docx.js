@@ -51,74 +51,104 @@
     return row(labels.map((l, i) => cell(widths[i], para(run(l, { size: 9.5, bold: true, color: "FFFFFF" }), { align: "center" }), { fill: NAVY })), { header: true });
   }
 
-  function answerText(sec, st) {
-    if (sec.name === "Multiple choice") return LETTERS.slice(0, st.options).split("").map((c) => `○ ${c}`).join("     ");
-    if (sec.name === "True/False") return "○ True          ○ False";
-    if (sec.name === "Fill in the blank") return "_".repeat(34);
-    return st.openPlace === "Exam booklet" ? "Answer in the exam booklet" : "";
+  // Item tables: two blocks of [Q, Answer, Pts, Score] side by side, with a narrow gap column.
+  const HALF = [1.3, 4.5, 1.0, 1.4], GAP = 0.6;
+  const IW2 = [...HALF, GAP, ...HALF];
+  const IW1 = [1.2, 12.4, 1.6, 1.8];
+  const ROW_H = 0.6;
+  const edges = (list, v) => list.map((e) => v === "nil" ? `<w:${e} w:val="nil"/>` : `<w:${e} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join("");
+  const GAP_BORDERS = `<w:tcBorders>${edges(["top", "bottom"], "nil")}</w:tcBorders>`;
+  const EMPTY_BORDERS = `<w:tcBorders>${edges(["left", "bottom", "right"], "nil")}</w:tcBorders>`;
+  const twoCols = (s, st) => s.name === "True/False" || s.name === "Fill in the blank" ||
+    (s.name === "Multiple choice" && st.options <= 5) || (s.name === "Open-ended" && st.openPlace === "Exam booklet");
+
+  function answerText(sec, st, narrow) {
+    if (sec.name === "Multiple choice") return LETTERS.slice(0, st.options).split("").map((c) => `○ ${c}`).join(narrow ? "   " : "     ");
+    if (sec.name === "True/False") return "○ True       ○ False";
+    if (sec.name === "Fill in the blank") return "_".repeat(narrow ? 18 : 34);
+    return "";
+  }
+  const sectionTitle = (s, st) => `${s.name}  ·  ${st.qrange(s)}` +
+    (s.name === "Open-ended" && st.openPlace === "Exam booklet" ? "  ·  answer in the exam booklet" : "");
+
+  function itemCells(widths, s, st, k, text) {
+    const size = ["Multiple choice", "True/False"].includes(s.name) ? 10 : 9.5;
+    return [
+      cell(widths[0], para(run(st.qlabel(s.first + k), { bold: true, size: 9.5 }), { align: "center" })),
+      cell(widths[1], para(text ? run(text, { size }) : [])),
+      cell(widths[2], para(run(fmt(s.pts(k)), { size: 9.5 }), { align: "center" })),
+      cell(widths[3], para([])),
+    ];
   }
 
   function body(st, letter, code) {
     const out = [];
     // Header block: title left, version box right
     const bits = st.infoBits(true);
-    const left = cell(12.5, [
-      para(run(st.course, { size: 13, bold: true, color: NAVY })),
-      para(run(`${st.exam} — Score sheet`, { size: 12, bold: true })),
-      para(run(bits.join("   ·   "), { size: 9, color: "595959" })),
+    const left = cell(13.0, [
+      para(run(st.course, { size: 11, bold: true, color: NAVY })),
+      para(run(`${st.exam} — Score sheet`, { size: 11, bold: true })),
+      para(run(bits.join("   ·   "), { size: 8.5, color: "595959" })),
     ]);
     const box = ["top", "left", "bottom", "right"].map((e) => `<w:${e} w:val="single" w:sz="12" w:space="0" w:color="${NAVY}"/>`).join("");
     const vparas = [
-      para(run("VERSION", { size: 9, bold: true, color: NAVY }), { align: "center" }),
-      para(run(letter, { size: letter.length <= 3 ? 36 : 22, bold: true, color: NAVY }), { align: "center" }),
+      para(run("VERSION", { size: 8, bold: true, color: NAVY }), { align: "center" }),
+      para(run(letter, { size: letter.length <= 3 ? 26 : 18, bold: true, color: NAVY }), { align: "center" }),
     ];
-    if (code) vparas.push(para(run(`Code ${code}`, { size: 10, bold: true, color: NAVY }), { align: "center" }));
-    const right = cell(4.5, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
-    out.push(table([12.5, 4.5], [row([left, right])], { borders: false }));
-    out.push(para([]));
-    out.push(para([run("Name: ", { size: 10.5, bold: true }), run("_".repeat(40) + "   ", { size: 10.5 }),
-      run("Student ID: ", { size: 10.5, bold: true }), run("_".repeat(16), { size: 10.5 })], { after: 8 }));
+    if (code) vparas.push(para(run(`Code ${code}`, { size: 9, bold: true, color: NAVY }), { align: "center" }));
+    const right = cell(4.0, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
+    out.push(table([13.0, 4.0], [row([left, right])], { borders: false }));
+    out.push(para([run("Name: ", { size: 10, bold: true }), run("_".repeat(42) + "   ", { size: 10 }),
+      run("Student ID: ", { size: 10, bold: true }), run("_".repeat(16), { size: 10 })], { before: 8, after: 6 }));
 
     // Section summary
     const active = st.active;
     const sw = [5.0, 3.2, 2.6, 2.6, 3.6];
-    const C = (i, text, o = {}, fill = null) => cell(sw[i], para(run(text, o), { align: i ? "center" : null }), { fill });
+    const C = (i, text, o = {}, fill = null) => cell(sw[i], para(run(text, { size: 9.5, ...o }), { align: i ? "center" : null }), { fill });
     const srows = [headerRow(sw, ["Section", "Questions", "Points each", "Max points", "Score"])];
     for (const s of active) {
-      srows.push(row([C(0, s.name, { bold: true }, TYPE_SHADE[s.name] || "FFFFFF"), C(1, `${s.n}  (${st.qrange(s)})`, { size: 9.5 }),
-        C(2, s.pointsEach), C(3, fmt(s.maxPoints)), C(4, "")], { heightCm: 0.6 }));
+      srows.push(row([C(0, s.name, { bold: true }, TYPE_SHADE[s.name] || "FFFFFF"), C(1, `${s.n}  (${st.qrange(s)})`, { size: 9 }),
+        C(2, s.pointsEach), C(3, fmt(s.maxPoints)), C(4, "")], { heightCm: 0.5 }));
     }
     srows.push(row([C(0, "Total", { bold: true }, SOFT), C(1, String(st.totalQ), { bold: true }, SOFT), C(2, "", {}, SOFT),
-      C(3, fmt(st.totalPoints), { bold: true }, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.8 }));
+      C(3, fmt(st.totalPoints), { bold: true }, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 }));
     srows.push(row([C(0, `Grade (out of ${fmt(st.maxGrade)})`, { bold: true }, SOFT), C(1, "", {}, SOFT), C(2, "", {}, SOFT),
-      C(3, "", {}, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.8 }));
+      C(3, "", {}, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 }));
     out.push(table(sw, srows));
-    out.push(para(run("For the grader. Leave the Score column empty.", { size: 8, color: GREY }), { after: 6 }));
+    out.push(para(run("For the grader. Leave the Score column empty.", { size: 7.5, color: GREY })));
 
     // One item table per section
-    const iw = [1.4, 11.6, 2.0, 2.0];
     for (const s of active) {
-      out.push(para(run(`${s.name}  ·  ${st.qrange(s)}`, { size: 11, bold: true, color: NAVY }), { before: 10, after: 3, keepNext: true }));
-      const openLines = s.name === "Open-ended" && st.openPlace !== "Exam booklet";
-      const text = answerText(s, st);
-      const rows = [headerRow(iw, ["Q", "Answer", "Points", "Score"])];
-      for (let k = 0; k < s.n; k++) {
-        let ans;
-        if (openLines) {
-          ans = [para(run(" "))];
-          for (let i = 0; i < st.openLines; i++) ans.push(para(run("_".repeat(54), { color: "A6A6A6" }), { before: 9 }));
-          ans.push(para([]));
-        } else {
-          ans = para(run(text, { size: ["Multiple choice", "True/False"].includes(s.name) ? 11 : 10, italic: s.name === "Open-ended" }));
+      out.push(para(run(sectionTitle(s, st), { size: 10, bold: true, color: NAVY }), { before: 7, after: 2, keepNext: true }));
+      const rows = [];
+      if (twoCols(s, st)) {
+        const text = answerText(s, st, true), m = Math.ceil(s.n / 2);
+        const labels = ["Q", "Answer", "Pts", "Score"];
+        const hdr = labels.map((l, i) => cell(HALF[i], para(run(l, { size: 9, bold: true, color: "FFFFFF" }), { align: "center" }), { fill: NAVY }));
+        rows.push(row([...hdr, cell(GAP, para([]), { borders: GAP_BORDERS }), ...hdr], { header: true }));
+        for (let k = 0; k < m; k++) {
+          const right = k + m < s.n ? itemCells(HALF, s, st, k + m, text)
+            : HALF.map((w) => cell(w, para([]), { borders: EMPTY_BORDERS }));
+          rows.push(row([...itemCells(HALF, s, st, k, text), cell(GAP, para([]), { borders: GAP_BORDERS }), ...right],
+            { heightCm: ROW_H, cantSplit: true }));
         }
-        rows.push(row([
-          cell(iw[0], para(run(st.qlabel(s.first + k), { bold: true }), { align: "center" })),
-          cell(iw[1], ans),
-          cell(iw[2], para(run(fmt(s.pts(k))), { align: "center" })),
-          cell(iw[3], para([])),
-        ], { heightCm: 0.75, cantSplit: true }));
+        out.push(table(IW2, rows));
+      } else {
+        const openLines = s.name === "Open-ended";
+        const text = answerText(s, st, false);
+        rows.push(headerRow(IW1, ["Q", "Answer", "Points", "Score"]));
+        for (let k = 0; k < s.n; k++) {
+          const c = itemCells(IW1, s, st, k, text);
+          if (openLines) {
+            const ans = [para([])];
+            for (let i = 0; i < st.openLines; i++) ans.push(para(run("_".repeat(58), { color: "A6A6A6" }), { before: 8 }));
+            ans.push(para([]));
+            c[1] = cell(IW1[1], ans);
+          }
+          rows.push(row(c, { heightCm: ROW_H, cantSplit: true }));
+        }
+        out.push(table(IW1, rows));
       }
-      out.push(table(iw, rows));
     }
     return out.join("");
   }

@@ -25,6 +25,11 @@ Other browsers work too, but they download a ZIP instead of writing to a folder.
 **C. Online.** Put this folder on any static host (for example GitHub Pages). Share the link.
 The files still stay on each user's computer.
 
+## Try it
+
+The `examples/` folder has `example-exam.xlsx` (3 versions, key filled in), `example-key.csv` and
+`example-scans.pdf` (4 filled answer sheets). Choose the Excel in step 1 and the PDF in step 4.
+
 ## Steps in the app
 
 1. **Choose the Excel.** The app shows the exam, the sections and the versions, so you can check them.

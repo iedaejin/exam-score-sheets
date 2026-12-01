@@ -46,60 +46,72 @@
       let xx = x;
       for (const ww of [0, ...widths]) { xx += ww; doc.line(xx, top, xx, top + h); }
     }
-    function headRow(x, top, widths, labels, h) {
+    function headRow(x, top, widths, labels, h, size = 9.5) {
       doc.setFillColor(NAVY);
       doc.rect(x, top, widths.reduce((a, b) => a + b, 0), h, "F");
-      font(doc, 9.5, "bold", "#FFFFFF");
+      font(doc, size, "bold", "#FFFFFF");
       let xx = x;
-      labels.forEach((l, i) => { doc.text(l, xx + widths[i] / 2, mid(top, h, 9.5), { align: "center" }); xx += widths[i]; });
+      labels.forEach((l, i) => { doc.text(l, xx + widths[i] / 2, mid(top, h, size), { align: "center" }); xx += widths[i]; });
     }
-    function bubbles(x, cy, labels, gap) {
-      const r = 0.17 * 10;
+    function bubbles(x, cy, labels, gap, r = 1.5, size = 10) {
       doc.setDrawColor("#000000");
       doc.setLineWidth(0.8 * PT);
-      font(doc, 10.5);
+      font(doc, size);
       labels.forEach((lab, i) => {
         const bx = x + i * gap + r + 1 * PT;
         doc.circle(bx, cy, r, "S");
-        doc.text(lab, bx + r + 4 * PT, cy + 3.6 * PT);
+        doc.text(lab, bx + r + 3.5 * PT, cy + size * 0.34 * PT);
       });
+    }
+    /** One question row: label, answer, points (score cell left empty). */
+    function itemRow(x, y, widths, s, k, rowH, narrow, openLines) {
+      font(doc, 9.5, "bold"); doc.text(st.qlabel(s.first + k), x + widths[0] / 2, mid(y, rowH, 9.5), { align: "center" });
+      font(doc, 9.5); doc.text(fmt(s.pts(k)), x + widths[0] + widths[1] + widths[2] / 2, mid(y, rowH, 9.5), { align: "center" });
+      const ax = x + widths[0] + PAD, cy = y + rowH / 2;
+      if (s.name === "Multiple choice") bubbles(ax, cy, LETTERS.slice(0, st.options).split(""), narrow ? 8.5 : 12.5);
+      else if (s.name === "True/False") bubbles(ax, cy, ["True", "False"], 18);
+      else if (s.name === "Fill in the blank") { font(doc, 9.5); doc.text("_".repeat(narrow ? 20 : 46), ax, mid(y, rowH, 9.5)); }
+      else if (openLines) {
+        font(doc, 10, "normal", "#A6A6A6");
+        for (let i = 0; i < st.openLines; i++) doc.text("_".repeat(56), ax, y + (3 + 4 + 21 * (i + 1) - 4) * PT);
+      }
     }
 
     function version(letter, code) {
       // Title block + version box
-      const H = 25;
+      const H = 20;
       const bits = st.infoBits(true);
-      let b = y + (H - 40.8 * PT) / 2;
-      font(doc, 13, "bold", NAVY); doc.text(st.course, X0 + PAD, b + 13 * PT * 0.9);
-      b += 15.6 * PT;
-      font(doc, 12, "bold"); doc.text(`${st.exam} — Score sheet`, X0 + PAD, b + 12 * PT * 0.9);
-      b += 14.4 * PT;
-      font(doc, 9, "normal", "#595959"); doc.text(bits.join("   ·   "), X0 + PAD, b + 9 * PT * 0.9);
-      const bx = X0 + 125, bw = 45;
+      let b = y + (H - 34.2 * PT) / 2;
+      font(doc, 11, "bold", NAVY); doc.text(st.course, X0 + PAD, b + 11 * PT * 0.9);
+      b += 13.2 * PT;
+      font(doc, 11, "bold"); doc.text(`${st.exam} — Score sheet`, X0 + PAD, b + 11 * PT * 0.9);
+      b += 13.2 * PT;
+      font(doc, 8.5, "normal", "#595959"); doc.text(bits.join("   ·   "), X0 + PAD, b + 8.5 * PT * 0.9);
+      const bx = X0 + 130, bw = 40;
       doc.setFillColor(SOFT); doc.setDrawColor(NAVY); doc.setLineWidth(1.5 * PT);
       doc.rect(bx, y, bw, H, "FD");
-      const big = letter.length <= 3 ? 36 : 22;
-      const total = (10.8 + big * 1.1 + (code ? 12 : 0)) * PT;
+      const big = letter.length <= 3 ? 26 : 18;
+      const total = (9.6 + big * 1.1 + (code ? 10.8 : 0)) * PT;
       let vb = y + (H - total) / 2;
-      font(doc, 9, "bold", NAVY); doc.text("VERSION", bx + bw / 2, vb + 10.8 * PT * 0.8, { align: "center" });
-      vb += 10.8 * PT;
+      font(doc, 8, "bold", NAVY); doc.text("VERSION", bx + bw / 2, vb + 9.6 * PT * 0.8, { align: "center" });
+      vb += 9.6 * PT;
       font(doc, big, "bold", NAVY); doc.text(letter, bx + bw / 2, vb + big * 1.1 * PT * 0.82, { align: "center" });
       vb += big * 1.1 * PT;
-      if (code) { font(doc, 10, "bold", NAVY); doc.text(`Code ${code}`, bx + bw / 2, vb + 12 * PT * 0.8, { align: "center" }); }
-      y += H + 4.5;
+      if (code) { font(doc, 9, "bold", NAVY); doc.text(`Code ${code}`, bx + bw / 2, vb + 10.8 * PT * 0.8, { align: "center" }); }
+      y += H + 3.5;
 
       // Name / ID line
       let x = X0;
-      const seg = (t, style) => { font(doc, 10.5, style); doc.text(t, x, y + 3.7); x += doc.getTextWidth(t); };
-      seg("Name: ", "bold"); seg("_".repeat(44) + "   ", "normal"); seg("Student ID: ", "bold"); seg("_".repeat(17), "normal");
-      y += 10.5 * 1.2 * PT + 3.5;
+      const seg = (t, style) => { font(doc, 10, style); doc.text(t, x, y + 3.5); x += doc.getTextWidth(t); };
+      seg("Name: ", "bold"); seg("_".repeat(46) + "   ", "normal"); seg("Student ID: ", "bold"); seg("_".repeat(17), "normal");
+      y += 10 * 1.2 * PT + 2.5;
 
       // Section summary
       const active = st.active;
       const sw = [50, 32, 26, 26, 36];
-      const heights = [17.4 * PT, ...active.map(() => 6), 8, 8];
+      const heights = [16 * PT, ...active.map(() => 5), 6.5, 6.5];
       const top = y;
-      headRow(X0, top, sw, ["Section", "Questions", "Points each", "Max points", "Score"], heights[0]);
+      headRow(X0, top, sw, ["Section", "Questions", "Points each", "Max points", "Score"], heights[0], 9);
       let ry = top + heights[0];
       const rowsData = active.map((s) => [s.name, `${s.n}  (${st.qrange(s)})`, s.pointsEach, fmt(s.maxPoints), ""]);
       rowsData.push(["Total", String(st.totalQ), "", fmt(st.totalPoints), ""]);
@@ -111,58 +123,58 @@
         else { doc.setFillColor(TYPE_SHADE[active[i].name] || "#FFFFFF"); doc.rect(X0, ry, sw[0], h, "F"); }
         let xx = X0;
         cells.forEach((t, j) => {
-          font(doc, 9.5, j === 0 || isTotal ? "bold" : "normal");
-          if (j === 0) doc.text(t, xx + PAD, mid(ry, h, 9.5));
-          else doc.text(t, xx + sw[j] / 2, mid(ry, h, 9.5), { align: "center" });
+          font(doc, 9, j === 0 || isTotal ? "bold" : "normal");
+          if (j === 0) doc.text(t, xx + PAD, mid(ry, h, 9));
+          else doc.text(t, xx + sw[j] / 2, mid(ry, h, 9), { align: "center" });
           xx += sw[j];
         });
         ry += h;
       });
       gridTable(X0, top, sw, heights);
       y = ry + 1;
-      font(doc, 8, "normal", GREY); doc.text("For the grader. Leave the Score column empty.", X0, y + 2.8);
-      y += 3.4 + 2;
+      font(doc, 7.5, "normal", GREY); doc.text("For the grader. Leave the Score column empty.", X0, y + 2.6);
+      y += 3.2;
 
-      // Item tables
-      const iw = [14, 116, 20, 20];
-      const headH = 17.4 * PT;
+      // Item tables: two blocks side by side when the answer fits in half the width
+      const IW1 = [12, 124, 16, 18], HALF = [13, 45, 10, 14], GAP = 6, X2 = X0 + 82 + GAP;
+      const headH = 15 * PT, headingH = 10 * 1.2 * PT;
       for (const s of active) {
-        const openLines = s.name === "Open-ended" && st.openPlace !== "Exam booklet";
-        const rowH = openLines ? (16 + 21 * st.openLines) * PT : 7.5;
-        const headingH = 11 * 1.2 * PT;
-        if (BOTTOM - y < 30) newPage();
+        const two = s.name === "True/False" || s.name === "Fill in the blank" ||
+          (s.name === "Multiple choice" && st.options <= 5) || (s.name === "Open-ended" && st.openPlace === "Exam booklet");
+        const openLines = s.name === "Open-ended" && !two;
+        const rowH = openLines ? (16 + 21 * st.openLines) * PT : 6;
+        const nRows = two ? Math.ceil(s.n / 2) : s.n;
+        if (BOTTOM - y < 25) newPage();
         y += 2.5;
-        const block = headingH + 1 + headH + rowH * s.n;
-        if ((s.n <= 3 && y + block > BOTTOM) || y + headingH + 1 + headH + rowH > BOTTOM) newPage();
-        font(doc, 11, "bold", NAVY); doc.text(`${s.name}  ·  ${st.qrange(s)}`, X0, y + 11 * PT * 0.85);
+        const block = headingH + 1 + headH + rowH * nRows;
+        if ((nRows <= 3 && y + block > BOTTOM) || y + headingH + 1 + headH + rowH > BOTTOM) newPage();
+        let title = `${s.name}  ·  ${st.qrange(s)}`;
+        if (s.name === "Open-ended" && two) title += "  ·  answer in the exam booklet";
+        font(doc, 10, "bold", NAVY); doc.text(title, X0, y + 10 * PT * 0.85);
         y += headingH + 1;
-        let tTop = y, heights2 = [headH];
-        headRow(X0, y, iw, ["Q", "Answer", "Points", "Score"], headH);
-        y += headH;
-        for (let k = 0; k < s.n; k++) {
-          if (y + rowH > BOTTOM) {
-            gridTable(X0, tTop, iw, heights2);
-            newPage();
-            tTop = y; heights2 = [headH];
-            headRow(X0, y, iw, ["Q", "Answer", "Points", "Score"], headH);
-            y += headH;
-          }
-          const cy = y + rowH / 2;
-          font(doc, 10, "bold"); doc.text(st.qlabel(s.first + k), X0 + iw[0] / 2, mid(y, rowH, 10), { align: "center" });
-          font(doc, 10); doc.text(fmt(s.pts(k)), X0 + iw[0] + iw[1] + iw[2] / 2, mid(y, rowH, 10), { align: "center" });
-          const ax = X0 + iw[0] + PAD;
-          if (s.name === "Multiple choice") bubbles(ax, cy, LETTERS.slice(0, st.options).split(""), 12.5);
-          else if (s.name === "True/False") bubbles(ax, cy, ["True", "False"], 22);
-          else if (s.name === "Fill in the blank") { font(doc, 10); doc.text("_".repeat(46), ax, mid(y, rowH, 10)); }
-          else if (!openLines) { font(doc, 10, "italic"); doc.text("Answer in the exam booklet", ax, mid(y, rowH, 10)); }
-          else {
-            font(doc, 10, "normal", "#A6A6A6");
-            for (let i = 0; i < st.openLines; i++) doc.text("_".repeat(56), ax, y + (3 + 4 + 21 * (i + 1) - 4) * PT);
-          }
+        const labels = two ? ["Q", "Answer", "Pts", "Score"] : ["Q", "Answer", "Points", "Score"];
+        let tTop, hL, hR;
+        const head = () => {
+          tTop = y; hL = [headH]; hR = [headH];
+          if (two) { headRow(X0, y, HALF, labels, headH, 9); headRow(X2, y, HALF, labels, headH, 9); }
+          else headRow(X0, y, IW1, labels, headH, 9);
+          y += headH;
+        };
+        const grids = () => {
+          if (two) { gridTable(X0, tTop, HALF, hL); if (hR.length > 1) gridTable(X2, tTop, HALF, hR); }
+          else gridTable(X0, tTop, IW1, hL);
+        };
+        head();
+        for (let k = 0; k < nRows; k++) {
+          if (y + rowH > BOTTOM) { grids(); newPage(); head(); }
+          if (two) {
+            itemRow(X0, y, HALF, s, k, rowH, true, false);
+            if (k + nRows < s.n) { itemRow(X2, y, HALF, s, k + nRows, rowH, true, false); hR.push(rowH); }
+          } else itemRow(X0, y, IW1, s, k, rowH, false, openLines);
+          hL.push(rowH);
           y += rowH;
-          heights2.push(rowH);
         }
-        gridTable(X0, tTop, iw, heights2);
+        grids();
       }
     }
 
