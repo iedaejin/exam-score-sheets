@@ -165,8 +165,8 @@
       await tick();
     };
     try {
-      if (want.docx) for (const [v, c] of versions) await put(await SS.docx.buildDocx(st, v, c));
-      if (want.pdf) await put(SS.pdf.scoreSheetsPdf(st));
+      if (want.docx) for (const [v, c] of versions) await put(await SS.docx.buildDocx(st, v, c, digits));
+      if (want.pdf) await put(SS.pdf.scoreSheetsPdf(st, digits));
       if (want.scan) {
         const f = SS.pdf.scanSheetsPdf(st, digits);
         if (f) await put(f); else log(out, "warn", "No scan sheets: the exam has no multiple-choice or true/false questions.");

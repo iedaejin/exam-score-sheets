@@ -25,7 +25,7 @@
 
   // ---------------- score sheets ----------------
 
-  function scoreSheetsPdf(st) {
+  function scoreSheetsPdf(st, idDigits = 8) {
     const versions = st.versionList();
     const doc = newDoc(`${st.exam} — Score sheets`, st.course);
     const BOTTOM = 297 - 16, X0 = 20, W = 170;
@@ -77,6 +77,25 @@
       }
     }
 
+    /** Student ID grid (mm): title, a box per digit, then bubbles 0-9 per digit. Returns its bottom y. */
+    function idGrid(x, top, w, n) {
+      const LW = 4, DW = Math.min(4.5, (w - LW) / n), gx = x + (w - LW - n * DW) / 2;
+      font(doc, 9, "bold", NAVY); doc.text("Student ID", x + w / 2, top + 3.4, { align: "center" });
+      const by = top + 4.6;
+      doc.setDrawColor("#000000"); doc.setLineWidth(0.5 * PT);
+      for (let j = 0; j < n; j++) doc.rect(gx + LW + j * DW, by, DW, 5.5, "S");
+      const ry = by + 5.5 + 0.6, RH = 4.0;
+      for (let d = 0; d < 10; d++) {
+        const cy = ry + d * RH + RH / 2;
+        font(doc, 7.5, "normal", GREY); doc.text(String(d), gx + LW / 2, cy + 7.5 * 0.34 * PT, { align: "center" });
+        doc.setLineWidth(0.6 * PT);
+        for (let j = 0; j < n; j++) doc.circle(gx + LW + j * DW + DW / 2, cy, Math.min(1.5, DW / 2 - 0.4), "S");
+      }
+      const end = ry + 10 * RH;
+      font(doc, 7, "normal", GREY); doc.text("Fill one bubble per column.", x + w / 2, end + 2.8, { align: "center" });
+      return end + 3.6;
+    }
+
     function version(letter, code) {
       // Title block + version box
       const H = 20;
@@ -103,18 +122,22 @@
       if (code) { font(doc, 9, "bold", NAVY); doc.text(`Code ${code}`, bx + bw / 2, vb + 10.8 * PT * 0.8, { align: "center" }); }
       y += H + 3.5;
 
-      // Name / ID line
+      // Left: name line, section summary. Right: Student ID grid from the name line down.
+      const SW = 124, gTop = y;
+      const gEnd = idGrid(X0 + SW + 3, gTop, W - SW - 3, idDigits);
       let x = X0;
       const seg = (t, style) => { font(doc, 10, style); doc.text(t, x, y + 3.5); x += doc.getTextWidth(t); };
-      seg("Name: ", "bold"); seg("_".repeat(46) + "   ", "normal"); seg("Student ID: ", "bold"); seg("_".repeat(17), "normal");
+      seg("Name: ", "bold"); seg("_".repeat(56), "normal");
       y += 10 * 1.2 * PT + 2.5;
 
       // Section summary
       const active = st.active;
-      const sw = [50, 32, 26, 26, 36];
-      const heights = [16 * PT, ...active.map(() => 5), 6.5, 6.5];
+      const sw = [34, 28, 19, 19, 24];
+      // Taller rows (up to 1.5x) when the grid is taller than the summary, so no space is left empty
+      const base = active.length * 5 + 13, f = Math.min(1.5, Math.max(1, (gEnd - y - 16 * PT - 4.2) / base));
+      const heights = [16 * PT, ...active.map(() => 5 * f), 6.5 * f, 6.5 * f];
       const top = y;
-      headRow(X0, top, sw, ["Section", "Questions", "Points each", "Max points", "Score"], heights[0], 9);
+      headRow(X0, top, sw, ["Section", "Questions", "Pts each", "Max pts", "Score"], heights[0], 9);
       let ry = top + heights[0];
       const rowsData = active.map((s) => [s.name, `${s.n}  (${st.qrange(s)})`, s.pointsEach, fmt(s.maxPoints), ""]);
       rowsData.push(["Total", String(st.totalQ), "", fmt(st.totalPoints), ""]);
@@ -122,7 +145,7 @@
       rowsData.forEach((cells, i) => {
         const h = heights[i + 1];
         const isTotal = i >= active.length;
-        if (isTotal) { doc.setFillColor(SOFT); doc.rect(X0, ry, W, h, "F"); }
+        if (isTotal) { doc.setFillColor(SOFT); doc.rect(X0, ry, SW, h, "F"); }
         else { doc.setFillColor(TYPE_SHADE[active[i].name] || "#FFFFFF"); doc.rect(X0, ry, sw[0], h, "F"); }
         let xx = X0;
         cells.forEach((t, j) => {
@@ -134,9 +157,8 @@
         ry += h;
       });
       gridTable(X0, top, sw, heights);
-      y = ry + 1;
-      font(doc, 7.5, "normal", GREY); doc.text("For the grader. Leave the Score column empty.", X0, y + 2.6);
-      y += 3.2;
+      font(doc, 7.5, "normal", GREY); doc.text("For the grader. Leave the Score column empty.", X0, ry + 3.6);
+      y = Math.max(ry + 4.2, gEnd);
 
       // Item tables: two blocks side by side when the answer fits in half the width
       const IW1 = [12, 124, 16, 18], HALF = [13, 45, 10, 14], GAP = 6, X2 = X0 + 82 + GAP;

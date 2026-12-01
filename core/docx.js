@@ -23,11 +23,11 @@
     if (align) pr.push(`<w:jc w:val="${align}"/>`);
     return `<w:p><w:pPr>${pr.join("")}</w:pPr>${[].concat(runs).join("")}</w:p>`;
   }
-  function cell(widthCm, paras, { fill = null, borders = null } = {}) {
+  function cell(widthCm, paras, { fill = null, borders = null, valign = "center" } = {}) {
     const pr = [`<w:tcW w:w="${Math.round(widthCm * CM)}" w:type="dxa"/>`];
     if (borders) pr.push(borders);
     if (fill) pr.push(`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`);
-    pr.push(`<w:vAlign w:val="center"/>`);
+    pr.push(`<w:vAlign w:val="${valign}"/>`);
     return `<w:tc><w:tcPr>${pr.join("")}</w:tcPr>${[].concat(paras).join("") || para([])}</w:tc>`;
   }
   function row(cells, { heightCm = null, header = false, cantSplit = false } = {}) {
@@ -40,11 +40,11 @@
   const GRID_BORDERS = ["top", "left", "bottom", "right", "insideH", "insideV"]
     .map((e) => `<w:${e} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`).join("");
   const NO_BORDERS = ["top", "left", "bottom", "right", "insideH", "insideV"].map((e) => `<w:${e} w:val="nil"/>`).join("");
-  function table(widths, rows, { borders = true } = {}) {
+  function table(widths, rows, { borders = true, mar = 108 } = {}) {
     const total = widths.reduce((a, b) => a + b, 0);
     return `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(total * CM)}" w:type="dxa"/><w:jc w:val="center"/>` +
       `<w:tblBorders>${borders ? GRID_BORDERS : NO_BORDERS}</w:tblBorders><w:tblLayout w:type="fixed"/>` +
-      `<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
+      `<w:tblCellMar><w:left w:w="${mar}" w:type="dxa"/><w:right w:w="${mar}" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
       `<w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${Math.round(w * CM)}"/>`).join("")}</w:tblGrid>${rows.join("")}</w:tbl>`;
   }
   function headerRow(widths, labels) {
@@ -96,7 +96,21 @@
       `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
-  function body(st, letter, code) {
+  // Student ID grid: a box per digit to write it, then one bubble column (0-9) per digit.
+  const ID_W = 4.3;
+  function idGrid(n) {
+    const LW = 0.4, DW = Math.min(0.45, (ID_W - LW) / n);
+    const box = `<w:tcBorders>${edges(["top", "left", "bottom", "right"], "single")}</w:tcBorders>`;
+    const digits = (f) => Array.from({ length: n }, f);
+    const rows = [row([cell(LW, para([])), ...digits(() => cell(DW, para([]), { borders: box }))], { heightCm: 0.55 })];
+    for (let d = 0; d < 10; d++) {
+      rows.push(row([cell(LW, para(run(String(d), { size: 7.5, color: GREY }), { align: "center" })),
+        ...digits(() => cell(DW, para(run("○", { size: 12 }), { align: "center" })))], { heightCm: 0.42 }));
+    }
+    return table([LW, ...digits(() => DW)], rows, { borders: false, mar: 0 });
+  }
+
+  function body(st, letter, code, idDigits = 8) {
     const out = [];
     // Header block: logo, title, version box
     const bits = st.infoBits(true);
@@ -114,24 +128,29 @@
     if (code) vparas.push(para(run(`Code ${code}`, { size: 9, bold: true, color: NAVY }), { align: "center" }));
     const right = cell(3.8, vparas, { fill: SOFT, borders: `<w:tcBorders>${box}</w:tcBorders>` });
     out.push(table([4.0, 9.2, 3.8], [row([logo, left, right])], { borders: false }));
-    out.push(para([run("Name: ", { size: 10, bold: true }), run("_".repeat(42) + "   ", { size: 10 }),
-      run("Student ID: ", { size: 10, bold: true }), run("_".repeat(16), { size: 10 })], { before: 8, after: 6 }));
+    out.push(para([], { after: 4 }));
 
     // Section summary
     const active = st.active;
-    const sw = [5.0, 3.2, 2.6, 2.6, 3.6];
+    const sw = [3.4, 2.8, 1.9, 1.9, 2.4];
+    // Taller rows (up to 1.5x) so the summary column is about as tall as the Student ID grid
+    const f = Math.min(1.5, Math.max(1, 3.8 / (active.length * 0.5 + 1.3)));
     const C = (i, text, o = {}, fill = null) => cell(sw[i], para(run(text, { size: 9.5, ...o }), { align: i ? "center" : null }), { fill });
-    const srows = [headerRow(sw, ["Section", "Questions", "Points each", "Max points", "Score"])];
+    const srows = [headerRow(sw, ["Section", "Questions", "Pts each", "Max pts", "Score"])];
     for (const s of active) {
       srows.push(row([C(0, s.name, { bold: true }, TYPE_SHADE[s.name] || "FFFFFF"), C(1, `${s.n}  (${st.qrange(s)})`, { size: 9 }),
-        C(2, s.pointsEach), C(3, fmt(s.maxPoints)), C(4, "")], { heightCm: 0.5 }));
+        C(2, s.pointsEach), C(3, fmt(s.maxPoints)), C(4, "")], { heightCm: 0.5 * f }));
     }
     srows.push(row([C(0, "Total", { bold: true }, SOFT), C(1, String(st.totalQ), { bold: true }, SOFT), C(2, "", {}, SOFT),
-      C(3, fmt(st.totalPoints), { bold: true }, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 }));
+      C(3, fmt(st.totalPoints), { bold: true }, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 * f }));
     srows.push(row([C(0, `Grade (out of ${fmt(st.maxGrade)})`, { bold: true }, SOFT), C(1, "", {}, SOFT), C(2, "", {}, SOFT),
-      C(3, "", {}, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 }));
-    out.push(table(sw, srows));
-    out.push(para(run("For the grader. Leave the Score column empty.", { size: 7.5, color: GREY })));
+      C(3, "", {}, SOFT), C(4, "", {}, SOFT)], { heightCm: 0.65 * f }));
+    // Summary (left) and Student ID grid (right), side by side in a borderless outer table
+    const name = para([run("Name: ", { size: 10, bold: true }), run("_".repeat(56), { size: 10 })], { before: 2, after: 6 });
+    const sumCell = cell(12.4, [name, table(sw, srows), para(run("For the grader. Leave the Score column empty.", { size: 7.5, color: GREY }))], { valign: "top" });
+    const idCell = cell(ID_W, [para(run("Student ID", { size: 9, bold: true, color: NAVY }), { align: "center", after: 2 }), idGrid(idDigits),
+      para(run("Fill one bubble per column.", { size: 7, color: GREY }), { align: "center", before: 2 })], { valign: "top" });
+    out.push(table([12.4, 0.3, ID_W], [row([sumCell, cell(0.3, para([])), idCell])], { borders: false, mar: 0 }));
 
     // One item table per section
     for (const s of active) {
@@ -184,10 +203,10 @@
   }
 
   /** Returns {name, data: Uint8Array}. */
-  async function buildDocx(st, letter, code = "") {
+  async function buildDocx(st, letter, code = "", idDigits = 8) {
     const sect = `<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/>` +
       `<w:pgMar w:top="907" w:right="1134" w:bottom="907" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>`;
-    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ${W}><w:body>${body(st, letter, code)}${sect}</w:body></w:document>`;
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ${W}><w:body>${body(st, letter, code, idDigits)}${sect}</w:body></w:document>`;
     const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ${W}>${para(run(footerText(st, letter, code), { size: 8, color: GREY }), { align: "center" })}</w:ftr>`;
     const zip = new (SS.JSZip())();
     zip.file("[Content_Types].xml", CONTENT_TYPES);
